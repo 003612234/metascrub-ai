@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    name="description"
+    content="MetaScrub AI removes C2PA Content Credentials, XMP DigitalSourceType, IPTC, and EXIF metadata from PNG, JPG, and WebP images 100% locally in your browser."
+  />
+  <meta name="robots" content="index, follow" />
+  <title>MetaScrub AI — Client-Side AI Metadata Scrubber</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Local vendored libraries for 100% offline, zero-broken-dependency operation -->
+  <script defer src="vendor/piexif.js"></script>
+  <script defer src="vendor/jszip.min.js"></script>
+  <script defer src="vendor/lucide.min.js"></script>
+  <script defer src="js/metadataParser.js"></script>
+  <script defer src="js/exifInjector.js"></script>
+  <script defer src="js/imageProcessor.js"></script>
+  <script defer src="js/adsense.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <!-- Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <i data-lucide="shield-check"></i>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">MetaScrub <span class="accent">AI</span></span>
+          <span class="brand-tagline">C2PA, XMP &amp; Pixel Hash Scrubber</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="privacy-pill" title="Zero network uploads — everything runs in your browser memory">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <i data-lucide="lock"></i>
+          <span>100% Local Browser Processing</span>
+        </div>
+
+        <button id="resetAllBtn" class="btn btn-ghost" type="button" disabled>
+          <i data-lucide="rotate-ccw"></i>
+          <span>Reset / Clear All</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Hero Dropzone -->
+    <section class="hero-section" aria-label="Upload images">
+      <div
+        id="dropzone"
+        class="dropzone"
+        role="button"
+        tabindex="0"
+        aria-label="Drop PNG, JPG, or WebP images here or click to browse"
+      >
+        <input
+          id="fileInput"
+          type="file"
+          accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+          multiple
+          hidden
+        />
+        <div class="dropzone-icon-wrap" aria-hidden="true">
+          <i data-lucide="upload-cloud"></i>
+        </div>
+        <h1 class="dropzone-title">Drop AI-generated images to scrub metadata</h1>
+        <p class="dropzone-subtitle">
+          Strips C2PA Content Credentials, XMP <code>DigitalSourceType</code>, IPTC, and EXIF chunks,
+          breaks perceptual pixel hashes, and injects realistic camera metadata.
+        </p>
+
+        <div class="dropzone-cta-row">
+          <button id="browseBtn" class="btn btn-primary" type="button">
+            <i data-lucide="folder-open"></i>
+            <span>Select Images</span>
+          </button>
+          <button id="sampleBtn" class="btn btn-secondary" type="button">
+            <i data-lucide="sparkles"></i>
+            <span>Try Sample AI-Tagged Image</span>
+          </button>
+        </div>
+
+        <div class="format-hints">
+          <span class="format-chip">PNG</span>
+          <span class="format-chip">JPG / JPEG</span>
+          <span class="format-chip">WebP</span>
+          <span class="format-divider">·</span>
+          <span class="hint-text">Batch upload supported · Processed entirely in HTML5 Canvas</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Control Panel Bar -->
+    <section class="control-panel" aria-label="Cleaning pipeline controls">
+      <div class="control-grid">
+        <!-- Pixel Hash Breaker -->
+        <label class="control-card toggle-card" for="togglePixelHash">
+          <div class="control-info">
+            <div class="control-title-row">
+              <i data-lucide="cpu" class="control-icon"></i>
+              <span class="control-title">Pixel Hash Breaker</span>
+            </div>
+            <p class="control-desc">2px edge micro-crop + 1-bit RGB noise</p>
+          </div>
+          <div class="switch-wrap">
+            <input id="togglePixelHash" type="checkbox" class="switch-input" checked />
+            <span class="switch-track" aria-hidden="true"></span>
+          </div>
+        </label>
+
+        <!-- Inject Camera EXIF -->
+        <label class="control-card toggle-card" for="toggleCameraExif">
+          <div class="control-info">
+            <div class="control-title-row">
+              <i data-lucide="camera" class="control-icon"></i>
+              <span class="control-title">Inject Camera EXIF</span>
+            </div>
+            <p class="control-desc" id="exifHintText">Apple iPhone 15 Pro · 24mm f/1.78</p>
+          </div>
+          <div class="switch-wrap">
+            <input id="toggleCameraExif" type="checkbox" class="switch-input" checked />
+            <span class="switch-track" aria-hidden="true"></span>
+          </div>
+        </label>
+
+        <!-- Sensor Grain Slider -->
+        <div class="control-card slider-card">
+          <div class="slider-header">
+            <div class="control-title-row">
+              <i data-lucide="sliders" class="control-icon"></i>
+              <span class="control-title">Natural Sensor Grain</span>
+            </div>
+            <span id="grainValueBadge" class="value-badge">0%</span>
+          </div>
+          <input
+            id="grainSlider"
+            type="range"
+            min="0"
+            max="15"
+            step="1"
+            value="0"
+            aria-label="Natural sensor grain percentage"
+          />
+          <div class="slider-scale">
+            <span>0% (Off)</span>
+            <span>Organic CMOS Texture</span>
+            <span>15%</span>
+          </div>
+        </div>
+
+        <!-- Output Format Selector -->
+        <div class="control-card format-card">
+          <div class="control-title-row">
+            <i data-lucide="file-output" class="control-icon"></i>
+            <span class="control-title">Output Format</span>
+          </div>
+          <select id="outputFormatSelect" class="format-select" aria-label="Output format">
+            <option value="jpeg" selected>JPEG (94% quality - Recommended)</option>
+            <option value="png">PNG (Lossless · No EXIF)</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Error Toast / Alert Container -->
+    <section id="errorBannerArea" class="error-area" aria-live="polite"></section>
+
+    <!-- Batch Summary & ZIP Bar (Hidden until files uploaded) -->
+    <section id="batchBar" class="batch-bar hidden" aria-label="Batch summary and download">
+      <div class="batch-stats">
+        <div class="stat-pill">
+          <span class="stat-label">Images</span>
+          <strong id="statTotalCount" class="stat-value">0</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">AI Tags Stripped</span>
+          <strong id="statTagsStripped" class="stat-value accent-amber">0</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Cleaned Ready</span>
+          <strong id="statCleanCount" class="stat-value accent-green">0</strong>
+        </div>
+      </div>
+
+      <div class="batch-actions">
+        <button id="downloadZipBtn" class="btn btn-emerald hidden" type="button">
+          <i data-lucide="archive"></i>
+          <span>Download All as ZIP</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Results Grid -->
+    <section id="resultsSection" class="results-section" aria-label="Processed images">
+      <div id="resultsGrid" class="results-grid"></div>
+    </section>
+
+    <!-- Policy-Safe AdSense Slot #1 (Hidden until configured or ?adpreview=1) -->
+    <aside class="ad-slot-container hidden" data-ad-slot-key="midBanner" aria-label="Advertisement">
+      <span class="ad-slot-label">Advertisement</span>
+      <div class="ad-slot-body">Google AdSense Responsive Banner (Mid-Page)</div>
+    </aside>
+
+    <!-- How It Works / Informational Content (Required for SEO & AdSense Approval) -->
+    <section class="info-section" aria-labelledby="howItWorksHeading">
+      <div class="section-heading-wrap">
+        <h2 id="howItWorksHeading" class="section-heading">How MetaScrub AI Protects Your Images</h2>
+        <p class="section-subheading">
+          Every stage executes directly inside your browser using HTML5 Canvas and Web APIs — zero files ever leave your device.
+        </p>
+      </div>
+
+      <div class="guide-grid">
+        <article class="guide-card">
+          <div class="guide-step">01</div>
+          <h3>Binary Chunk Inspection</h3>
+          <p>
+            Scans raw PNG chunks (<code>caBX</code>, <code>tEXt</code>, <code>iTXt</code>), JPEG segments
+            (<code>APP1</code>, <code>APP11</code> JUMBF, <code>APP13</code> IPTC), and WebP headers to detect C2PA manifests,
+            XMP <code>DigitalSourceType</code>, and embedded generator prompts.
+          </p>
+        </article>
+
+        <article class="guide-card">
+          <div class="guide-step">02</div>
+          <h3>HTML5 Canvas Re-Encoding</h3>
+          <p>
+            Draws pixels onto an offscreen canvas buffer and encodes a fresh image file from scratch,
+            completely discarding all non-pixel binary containers, signatures, and hidden text blocks.
+          </p>
+        </article>
+
+        <article class="guide-card">
+          <div class="guide-step">03</div>
+          <h3>Perceptual Hash Breaker</h3>
+          <p>
+            Applies an imperceptible 2px edge micro-crop, subtle 1-bit RGB pixel perturbation, and optional
+            organic CMOS sensor grain (0%–15%) so output images carry a clean perceptual fingerprint.
+          </p>
+        </article>
+
+        <article class="guide-card">
+          <div class="guide-step">04</div>
+          <h3>Camera EXIF Normalization</h3>
+          <p>
+            Optionally embeds realistic smartphone camera EXIF tags (Apple iPhone 15 Pro, 24mm f/1.78, ISO 125,
+            1/120s, and current timestamp) into JPEG exports for natural social media compatibility.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section class="faq-section" aria-labelledby="faqHeading">
+      <div class="section-heading-wrap">
+        <h2 id="faqHeading" class="section-heading">Frequently Asked Questions</h2>
+      </div>
+
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>Are my images ever uploaded to a server?</summary>
+          <p>
+            No. MetaScrub AI runs 100% locally in your browser memory using JavaScript and HTML5 Canvas.
+            Your images never touch an external server or cloud storage.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>Which AI metadata formats does MetaScrub AI detect and strip?</summary>
+          <p>
+            It detects and removes C2PA Content Credentials (<code>caBX</code> / JUMBF <code>APP11</code>),
+            IPTC/XMP <code>DigitalSourceType</code> tags (<code>trainedAlgorithmicMedia</code>), Stable Diffusion
+            &amp; ComfyUI prompt/workflow chunks, and generator signatures from ChatGPT, DALL-E, Midjourney,
+            Adobe Firefly, and Gemini/Imagen.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>Why choose JPEG (94% quality) vs. PNG export?</summary>
+          <p>
+            JPEG at 94% quality produces smaller social-media-friendly files and supports optional smartphone camera
+            EXIF headers. PNG provides lossless pixel output with zero embedded metadata chunks.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>Does Pixel Hash Breaker visibly degrade image quality?</summary>
+          <p>
+            No. The 2px edge micro-crop and 1-bit RGB luminance/chroma adjustment are visually imperceptible to the
+            human eye while altering exact file hashes and perceptual dHash fingerprints.
+          </p>
+        </details>
+      </div>
+    </section>
+
+    <!-- Policy-Safe AdSense Slot #2 (Hidden until configured or ?adpreview=1) -->
+    <aside class="ad-slot-container hidden" data-ad-slot-key="footerBanner" aria-label="Advertisement">
+      <span class="ad-slot-label">Advertisement</span>
+      <div class="ad-slot-body">Google AdSense Responsive Banner (Pre-Footer)</div>
+    </aside>
+  </main>
+
+  <!-- Site Footer (Essential for Google AdSense Compliance) -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>MetaScrub <span class="accent">AI</span></strong>
+        <span>· 100% Client-Side Image Metadata Scrubber</span>
+      </div>
+      <nav class="footer-links" aria-label="Legal and informational pages">
+        <button type="button" class="footer-link-btn" data-legal-doc="about">About</button>
+        <button type="button" class="footer-link-btn" data-legal-doc="privacy">Privacy Policy</button>
+        <button type="button" class="footer-link-btn" data-legal-doc="terms">Terms of Service</button>
+        <button type="button" class="footer-link-btn" data-legal-doc="contact">Contact</button>
+      </nav>
+    </div>
+  </footer>
+
+  <!-- Before vs After Metadata Inspector Modal -->
+  <div id="inspectorModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <i data-lucide="search-check" class="accent"></i>
+          <div>
+            <h2 id="modalTitle" class="modal-title">Before vs. After Metadata Inspector</h2>
+            <p id="modalSubtitle" class="modal-subtitle"></p>
+          </div>
+        </div>
+        <button id="closeModalBtn" class="icon-btn" type="button" aria-label="Close inspector">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="inspector-preview-strip">
+          <div class="preview-box">
+            <span class="preview-tag before">Original</span>
+            <img id="modalOrigPreview" alt="Original uploaded preview" />
+            <div id="modalOrigMetaSummary" class="preview-meta"></div>
+          </div>
+          <div class="preview-arrow" aria-hidden="true">
+            <i data-lucide="arrow-right"></i>
+          </div>
+          <div class="preview-box">
+            <span class="preview-tag after">Cleaned Output</span>
+            <img id="modalCleanPreview" alt="Cleaned output preview" />
+            <div id="modalCleanMetaSummary" class="preview-meta"></div>
+          </div>
+        </div>
+
+        <div class="inspector-columns">
+          <div class="inspector-col before-col">
+            <div class="col-header">
+              <span class="col-title">Before Scrubbing</span>
+              <span id="modalBeforeBadge" class="status-badge"></span>
+            </div>
+            <div id="modalBeforeList" class="tag-table"></div>
+          </div>
+
+          <div class="inspector-col after-col">
+            <div class="col-header">
+              <span class="col-title">After Scrubbing</span>
+              <span id="modalAfterBadge" class="status-badge badge-clean">
+                <i data-lucide="check-circle-2"></i>
+                100% Clean - Ready for Social Media
+              </span>
+            </div>
+            <div id="modalAfterList" class="tag-table"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="modalDownloadBtn" class="btn btn-primary" type="button">
+          <i data-lucide="download"></i>
+          <span>Download Cleaned Image</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Legal / Policy Info Modal (Privacy Policy, Terms, About, Contact) -->
+  <div id="legalModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="legalModalTitle">
+    <div class="modal-dialog legal-modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <i data-lucide="file-text" class="accent"></i>
+          <h2 id="legalModalTitle" class="modal-title">Privacy Policy</h2>
+        </div>
+        <button id="closeLegalModalBtn" class="icon-btn" type="button" aria-label="Close modal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div id="legalModalBody" class="modal-body legal-modal-body"></div>
+    </div>
+  </div>
+</body>
+</html>
